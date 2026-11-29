@@ -131,7 +131,7 @@ button.entry{font:inherit;color:inherit}
 "use strict";
 /* ---------- Daten ---------- */
 const KEY = "lebenskompass.v1";
-const VERSION = "Etappe 14";
+const VERSION = "Etappe 15";
 const DIRS = {
   erkennen:  { name:"Erkennen",  pos:"n", rot:0,   kicker:"Oben · Beginn", text:"Was hält dich ab? Oder: Was Altes kommt hoch und will eingeordnet werden?", cta:"Starten" },
   loslassen: { name:"Loslassen", pos:"e", rot:90,  kicker:"Rechts", text:"Ein Gefühl in Runden loslassen, oder abhaken, dass du heute ohne eine ungeliebte Gewohnheit ausgekommen bist.", cta:"Öffnen" },
@@ -743,6 +743,7 @@ function screenErk(){
   const E=S.erk;
   if(S.ein) return screenEin();
   if(S.exp) return screenExp();
+  if(S.opf) return screenOpf();
   if(S.ord){ ui.erkThemes=false; return screenOrd(); }
   if(!E) return ui.erkThemes ? screenErkThemes() : screenErkDoors();
   if(false){
@@ -1492,6 +1493,7 @@ function screenErkDoors(){
     <button class="path" data-act="ein-start"><span class="k">Eine Einsicht</span><span class="t">Mir ist etwas klar geworden</span><span class="d">Ein Aha-Moment über dich oder dein Leben. Vier kurze Fragen, dann entscheidest du, was du damit tust.</span></button>
     <button class="path" data-act="erk-start"><span class="k">Nach vorn schauen</span><span class="t">Etwas hält mich ab</span><span class="d">Ein Wunsch, und etwas bremst dich. Bis zu sieben Fragen zu Wunsch, Bremse und Erlaubnis. Was nicht passt, überspringst du.</span></button>
     <button class="path" data-act="ord-start"><span class="k">Zurück schauen</span><span class="t">Etwas Altes kommt hoch</span><span class="d">Eine alte Geschichte, die immer wieder anklopft. Einordnen, würdigen, Frieden finden.</span></button>
+    <button class="path" data-act="opf-start"><span class="k">Vom Opfer zum Helden</span><span class="t">Ein Urteil belastet mich</span><span class="d">Etwas belastet dich oder ärgert dich. Neun kurze Fragen führen dich vom Urteil zu dem, was du als Nächstes tun kannst.</span></button>
     <button class="path" data-act="exp-start"><span class="k">Nach einem Gespräch</span><span class="t">Ordnung und Erklärung</span><span class="d">Wenn du merkst, dass du gerade viel erklärst. Fünf kurze Fragen, die Antworten gehen ins Journal.</span></button>
     <button class="path look" data-act="erk-themes"><span class="k">Bewusst hinschauen</span><span class="t">Statistik</span><span class="d">Dein Rückblick auf das Erkennen. Nur, wenn du gerade magst.</span></button>`;
 }
@@ -2147,6 +2149,70 @@ function expAction(a,b){
   }
 }
 
+/* ---------- Erkennen, Tür 5: Ein Urteil belastet mich – Vom Opfer zum Helden (Etappe 15) ---------- */
+const OPF_Q = [
+  {t:"Auslöser", l:"Urteil", q:"Mit welchem Urteil belaste ich mich gerade selbst?", ph:"Schreib es so, wie es in dir klingt.", rows:3},
+  {t:"Erwartung", l:"Erwartung", q:"Was verlange ich gerade – und von wem?", ph:"z. B. Ich verlange, dass …", rows:3},
+  {t:"Opferrolle erkennen", l:"Opferrolle", q:"Wie, wann oder wo erlebe ich mich hier als Opfer? Was glaube ich in diesem Moment über mich selbst?", ph:"", rows:4},
+  {t:"Zusammenhang verstehen", l:"Verbindung zu früher", q:"Wie speise ich mein Urteil mit einer uralten Opferrolle?", hint:"Für das damalige Geschehen trägst du keine Verantwortung. Du erkundest nur, welche Bedeutung diese Geschichte heute für dein Bild von dir hat. Wenn nichts Altes anklingt, überspringst du die Frage.", ph:"", rows:4, skip:true},
+  {t:"Loslassen", l:"Loslassen", q:"Was davon möchte ich für diesen Moment loslassen?", ph:"", rows:3},
+  {t:"Anders denken", l:"Anders sehen", q:"Wie kann ich die Situation noch sehen?", ph:"z. B. Vielleicht wollte er gar nichts Böses.", rows:3},
+  {t:"Fühlen", l:"Gefühl", q:"Was fühle ich jetzt, wenn ich sie so betrachte?", ph:"z. B. Ruhe, Erleichterung, Traurigkeit.", rows:3},
+  {t:"Mein eigener Held sein", l:"Mein eigener Held", q:"Was bedeutet es für mich, hier mein eigener Held zu sein?", ph:"z. B. Ich nehme mich ernst und bleibe freundlich.", rows:3},
+  {t:"Handeln", l:"Nächster Schritt", q:"Was tue ich als Nächstes, um das zu leben?", ph:"z. B. Morgen in Ruhe zuhören.", rows:3}
+];
+const OPF_MERK = "Bevor aus deinem Schmerz ein Urteil über einen anderen Menschen wird, kannst du ihm erst zuhören.";
+function opfNew(){ return { begun:new Date().toISOString(), step:0, a:OPF_Q.map(()=>"") }; }
+function screenOpf(){
+  const O=S.opf, s=O.step, n=OPF_Q.length;
+  if(s>=n){
+    const row=(k,v)=>v?`<div style="display:flex;flex-direction:column;gap:2px"><div class="kicker">${esc(k)}</div><div style="line-height:1.4">${esc(v)}</div></div>`:"";
+    return `${erkBar()}<div class="small muted">Vom Opfer zum Helden · ${esc(shortDate(new Date()))}</div>
+      <h1>Das hast du dir angeschaut</h1>
+      <div class="card" style="gap:14px">${OPF_Q.map((Q,i)=>row(Q.l,O.a[i])).join("")}</div>
+      <div class="soft" style="font-family:var(--serif);font-size:18px;color:var(--ink);line-height:1.4">${esc(OPF_MERK)}</div>
+      <button class="btn" data-act="opf-save">Ins Journal</button>
+      <button class="btn line" data-act="opf-save-los">Ins Journal und zum Loslassen</button>
+      <button class="linkbtn" data-act="opf-back">‹ Noch etwas ändern</button>`;
+  }
+  const Q=OPF_Q[s];
+  const prog=`<div style="display:flex;flex-direction:column;gap:8px"><div class="steps" aria-hidden="true" style="display:grid;grid-template-columns:repeat(${n},1fr)">${OPF_Q.map((_,i)=>`<i class="${i<=s?"on":""}"></i>`).join("")}</div><div class="small muted">${esc(Q.t)} · Frage ${s+1} von ${n}</div></div>`;
+  return `${erkBar()}${prog}<h1>${esc(Q.q)}</h1>
+    ${Q.hint?`<div class="soft small" style="line-height:1.45">${esc(Q.hint)}</div>`:""}
+    <textarea class="t" id="erkIn" rows="${Q.rows}" placeholder="${esc(Q.ph)}">${esc(O.a[s]||"")}</textarea>
+    <div id="erkErr" class="small" style="color:var(--danger);min-height:18px"></div>
+    <button class="btn" data-act="opf-next">Weiter</button>
+    ${Q.skip?`<button class="btn quiet" data-act="opf-skip">Überspringen</button>`:""}
+    ${s>0?`<button class="linkbtn" data-act="opf-back">‹ Zurück</button>`:`<button class="linkbtn" data-act="opf-cancel">Abbrechen</button>`}`;
+}
+function opfSaveEntry(){
+  const O=S.opf, L=[];
+  OPF_Q.forEach((Q,i)=>{ if(O.a[i]) L.push(Q.l+": "+O.a[i]); });
+  addEntry({ area:"erkennen", title:"Ein Urteil belastet mich", text:L.join("\n"), meta:{ kind:"urteil", answers:O.a.slice() } });
+  const first=O.a[0]; S.opf=null; save(); return first;
+}
+function opfAction(a,b){
+  const O=S.opf, top=()=>{ render(); window.scrollTo(0,0); };
+  const err=m=>{ const e=document.getElementById("erkErr"); if(e) e.textContent=m; };
+  const keep=()=>{ if(!O || O.step>=OPF_Q.length) return; const f=document.getElementById("erkIn"); if(f) O.a[O.step]=f.value.trim(); };
+  if(a==="opf-start"){ S.opf=opfNew(); save(); top(); return; }
+  if(!O) return;
+  if(a==="opf-cancel"){ S.opf=null; save(); render(); return; }
+  if(a==="opf-back"){ keep(); O.step=Math.max(0,O.step-1); save(); top(); return; }
+  if(a==="opf-skip"){ keep(); O.step++; save(); top(); return; }
+  if(a==="opf-next"){
+    keep();
+    if(!O.a[O.step]) return err(O.step===0 ? "Schreib das Urteil in ein paar Worten auf." : "Ein paar Worte reichen.");
+    O.step++; save(); top(); return;
+  }
+  if(a==="opf-save"){ opfSaveEntry(); toast("Im Journal festgehalten."); location.hash="#/journal"; return; }
+  if(a==="opf-save-los"){
+    const first=opfSaveEntry();
+    ui.losSitPrefill=(first||"").slice(0,80); ui.losGoFeel=true;
+    toast("Festgehalten. Jetzt darf es sich lösen."); location.hash="#/bereich/loslassen"; return;
+  }
+}
+
 /* ---------- Router ---------- */
 function render(){
   clearTimeout(breathTimer); breathTimer=null; clearInterval(losTick); losTick=null;
@@ -2311,6 +2377,7 @@ app.addEventListener("click", e=>{
   else if(a.startsWith("erk-")) erkAction(a,b);
   else if(a.startsWith("ord-")) ordAction(a,b);
   else if(a.startsWith("ein-")) einAction(a,b);
+  else if(a.startsWith("opf-")) opfAction(a,b);
   else if(a.startsWith("exp-")) expAction(a,b);
   else if(a.startsWith("hab-")) habAction(a,b);
   else if(a.startsWith("tw-")) twAction(a,b);
