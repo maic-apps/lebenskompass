@@ -131,14 +131,14 @@ button.entry{font:inherit;color:inherit}
 "use strict";
 /* ---------- Daten ---------- */
 const KEY = "lebenskompass.v1";
-const VERSION = "Etappe 16";
+const VERSION = "Etappe 17";
 const DIRS = {
   erkennen:  { name:"Erkennen",  pos:"n", rot:0,   kicker:"Oben · Beginn", text:"Was hält dich ab? Oder: Was Altes kommt hoch und will eingeordnet werden?", cta:"Starten" },
   loslassen: { name:"Loslassen", pos:"e", rot:90,  kicker:"Rechts", text:"Ein Gefühl in Runden loslassen, oder abhaken, dass du heute ohne eine ungeliebte Gewohnheit ausgekommen bist.", cta:"Öffnen" },
-  interesse: { name:"Interesse", pos:"s", rot:180, kicker:"Unten", text:"Entdecke, was dich anzieht, und brich zu einer kleinen Expedition auf.", cta:"Zur Entdeckerkarte" },
+  wohin:     { name:"Mein Weg",  pos:"s", rot:180, kicker:"Unten", text:"Was du regelmäßig pflegst, wohin du unterwegs bist und was du gerade ausprobierst.", cta:"Öffnen" },
   freude:    { name:"Freude",    pos:"w", rot:270, kicker:"Links", text:"Einen schönen Moment festhalten, die Essenz deiner Freude finden oder Neues ausprobieren.", cta:"Starten" }
 };
-const ORDER = ["erkennen","loslassen","interesse","freude"];
+const ORDER = ["erkennen","loslassen","wohin","freude"];
 
 function fresh(){ return { v:1, entries:[], checkins:[], lastBackup:null, backupSnooze:null, created:new Date().toISOString() }; }
 function load(){
@@ -189,7 +189,7 @@ function entryKicker(e, when){
   if(m.love && m.love.length) p.push("♡ "+m.love.map(k=>({partnerschaft:"Eros (Partnerschaft)",freundschaft:"Philia (Freundschaft)",familie:"Storge (Familie)",welt:"Agape (Zuwendung zur Welt)",selbst:"Philautia (Selbstliebe)"}[k]||k)).join(", "));
   p.push(when); return p.join(" · ");
 }
-function areaName(a){ return DIRS[a] ? DIRS[a].name : a==="wohin" ? "Wohin geht's?" : "Notiz"; }
+function areaName(a){ return DIRS[a] ? DIRS[a].name : a==="interesse" ? "Interesse" : "Notiz"; }
 
 let toastT=null;
 function toast(msg){
@@ -199,6 +199,7 @@ function toast(msg){
 }
 
 function icon(area){
+  if(area==="interesse") area="wohin"; /* alte Interesse-Einträge erscheinen unter Mein Weg */
   if(!DIRS[area]) return `<svg class="ico" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="var(--soft)"/><circle cx="14" cy="14" r="4" fill="var(--muted)"/></svg>`;
   return `<svg class="ico" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="var(--accent-soft)"/><g transform="rotate(${DIRS[area].rot} 14 14)"><polygon points="14,4 18,14 14,12 10,14" fill="var(--accent)"/><polygon points="14,24 18,14 14,16 10,14" fill="var(--accent-2)"/></g></svg>`;
 }
@@ -213,8 +214,9 @@ const ROSE = `<svg width="150" height="150" viewBox="0 0 200 200" aria-hidden="t
 /* ---------- Bildschirme ---------- */
 /* Startseite: ruhig. Kompass, ein Satz, eine Erinnerung nur auf Wunsch. */
 function dueAreas(){
-  const set=new Set(S.checkins.filter(c=>!c.done && c.due<=Date.now()).map(c=>c.area));
+  const set=new Set(S.checkins.filter(c=>!c.done && c.due<=Date.now() && c.area!=="interesse").map(c=>c.area));
   if(habDue()) set.add("loslassen");
+  if(hobS().some(hobOpen)) set.add("wohin");
   const B=(S.fr&&S.fr.baro)||[]; if(B.length && daysSince(B[B.length-1].date)>=7) set.add("freude");
   return set;
 }
@@ -231,7 +233,6 @@ function screenStart(){
   const today = new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"});
   const backupDue = S.entries.length>0 && daysSince(S.lastBackup||S.created)>=30 && daysSince(S.backupSnooze)>=7;
   const due=dueAreas();
-  const wohOpen=hobS().some(hobOpen);
   const m = ui.memId ? S.entries.find(e=>e.id===ui.memId) : null;
   return `
   <div class="bar">
@@ -244,8 +245,7 @@ function screenStart(){
     ${ORDER.map(k=>`<button class="dir ${DIRS[k].pos}" data-act="go" data-to="#/bereich/${k}" aria-label="${DIRS[k].name}${due.has(k)?", hier wartet etwas":""}">${DIRS[k].name}${due.has(k)?`<span class="dot" aria-hidden="true"></span>`:""}</button>`).join("")}
     <button class="center" data-act="go" data-to="#/journal" aria-label="Journal">Journal</button>
   </div>
-  ${(due.size||wohOpen)?`<div class="muted small" style="text-align:center">Ein Punkt zeigt, wo etwas auf dich wartet.</div>`:""}
-  <button class="navbtn" data-act="go" data-to="#/wohin" style="position:relative" aria-label="${wohOpen?"Wohin geht's, hier wartet etwas":"Wohin geht's"}">Wohin geht's?${wohOpen?`<span class="dot" aria-hidden="true"></span>`:""}</button>
+  ${due.size?`<div class="muted small" style="text-align:center">Ein Punkt zeigt, wo etwas auf dich wartet.</div>`:""}
   ${m ? `<div style="display:flex;flex-direction:column;gap:8px">
       <div class="entry">${icon(m.area)}<div class="body">
         <div class="kicker">${esc(entryKicker(m, shortDate(m.date)))}</div>
@@ -277,9 +277,9 @@ function ciCards(area){
 }
 function screenJournal(){
   const f = ui.filter;
-  const list = S.entries.filter(e=>f==="alle" || (f==="liebe" ? !!(e.meta&&e.meta.love&&e.meta.love.length) : e.area===f)).sort((a,b)=>b.date.localeCompare(a.date));
+  const list = S.entries.filter(e=>f==="alle" || (f==="liebe" ? !!(e.meta&&e.meta.love&&e.meta.love.length) : f==="wohin" ? (e.area==="wohin"||e.area==="interesse") : e.area===f)).sort((a,b)=>b.date.localeCompare(a.date));
   const days=[]; list.forEach(e=>{ const k=dayKey(e.date); let d=days.find(x=>x.k===k); if(!d){ d={k,label:dayLabel(e.date),items:[]}; days.push(d);} d.items.push(e); });
-  const filters=[["alle","Alle"],...ORDER.map(k=>[k,DIRS[k].name]),["wohin","Wohin"],["notiz","Notizen"],["liebe","♡ Liebe"]];
+  const filters=[["alle","Alle"],...ORDER.map(k=>[k,DIRS[k].name]),["notiz","Notizen"],["liebe","♡ Liebe"]];
   return `
   <div class="bar"><button class="back" data-act="go" data-to="#/">‹ Kompass</button><span class="kicker">Mitte</span><button class="pill" data-act="go" data-to="#/pause">Pause</button></div>
   <div class="bar"><h1>Dein Journal</h1><button class="btn sm line" data-act="go" data-to="#/notiz">+ Notiz</button></div>
@@ -1655,9 +1655,13 @@ function ordAction(a,b){
 }
 
 /* ---------- Wohin geht's? (Etappe 12.8, Ziele seit 12.9) ---------- */
-function wohBar(back){ return `<div class="bar"><button class="back" data-act="${back?"woh-home":"go"}" data-to="#/">‹ ${back?"Wohin geht's?":"Kompass"}</button><span class="kicker">${back?"":"Wohin geht's?"}</span><button class="pill" data-act="go" data-to="#/pause">Pause</button></div>`; }
+function wohBar(back){ return `<div class="bar"><button class="back" data-act="${back?"woh-home":"go"}" data-to="#/">‹ ${back?"Mein Weg":"Kompass"}</button><span class="kicker">${back?"":"Mein Weg"}</span><button class="pill" data-act="go" data-to="#/pause">Pause</button></div>`; }
 function screenWohin(){
   const v=ui.wohView||"main";
+  if(v==="aus") return screenAus();
+  if(v==="ausedit") return screenAusEdit();
+  if(v==="ausnote") return screenAusNote();
+  if(v==="ausend") return screenAusEnd();
   if(v==="hob") return screenHob();
   if(v==="hobdone") return screenHobDone();
   if(v==="goals") return screenGoals();
@@ -1665,18 +1669,151 @@ function screenWohin(){
   if(v==="goalstep") return screenGoalStep();
   if(v==="goalkeep") return screenGoalKeep();
   if(v==="look") return `${wohBar(1)}<h1>Statistik</h1>
-    <div class="muted" style="line-height:1.45;margin-top:-8px">Dein Rückblick auf das, was läuft, und auf deine Ziele. Alles Einzelne findest du auch im Journal.</div>
+    <div class="muted" style="line-height:1.45;margin-top:-8px">Dein Rückblick auf das, was läuft, auf deine Ziele und auf deine Wege. Alles Einzelne findest du auch im Journal.</div>
     ${hobStatCard()}
-    ${goalStatCard()}`;
-  return `${wohBar()}<h1>Wohin geht's?</h1>
-    <div class="muted" style="line-height:1.45;margin-top:-8px">Was du regelmäßig pflegst und wohin du unterwegs bist.</div>
+    ${goalStatCard()}
+    ${ausStatCard()}`;
+  return `${wohBar()}<h1>Mein Weg</h1>
+    <div class="muted" style="line-height:1.45;margin-top:-8px">Was du regelmäßig pflegst, wohin du unterwegs bist und was du gerade ausprobierst.</div>
     ${hobTile()}
     ${goalTile()}
-    <button class="path look" data-act="woh-view" data-v="look"><span class="k">Bewusst hinschauen</span><span class="t">Statistik</span><span class="d">Dein Rückblick auf das, was läuft, und deine erreichten Ziele. Nur, wenn du gerade magst.</span></button>`;
+    ${ausTile()}
+    <button class="path look" data-act="woh-view" data-v="look"><span class="k">Bewusst hinschauen</span><span class="t">Statistik</span><span class="d">Dein Rückblick auf das, was läuft, deine Ziele und deine Wege. Nur, wenn du gerade magst.</span></button>`;
 }
 function wohAction(a,b){
   if(a==="woh-home"){ ui.wohView="main"; ui.hobDone=null; ui.goalDone=null; ui.hobIdea=null; ui.ideaFrom=null; ui.hobGoal=null; ui.hobName=""; render(); window.scrollTo(0,0); }
   else if(a==="woh-view"){ ui.wohView=b.dataset.v; render(); window.scrollTo(0,0); }
+}
+
+/* ---------- Ausprobieren (Etappe 17): Themen und Wege ein Stück gehen, am Ende würdigen ---------- */
+const AUS_HOW = { gut:"Ein guter Weg, es war schön", sackgasse:"Eine Sackgasse, und das ist in Ordnung" };
+function ausS(){ if(!Array.isArray(S.aus)) S.aus=[]; return S.aus; }
+function ausActive(){
+  const last=a=>{ const n=a.notes||[]; return n.length ? n[n.length-1].date : a.created; };
+  return ausS().filter(a=>!a.ended).sort((p,q)=>last(q).localeCompare(last(p)));
+}
+function ausN(k){ return k===1 ? "1 Erkenntnis" : k+" Erkenntnisse"; }
+function ausDay(d){ return new Date(d).toLocaleDateString("de-DE",{day:"numeric",month:"long",year:"numeric"}); }
+function ausTile(){
+  const A=ausActive();
+  const d=A.length ? `${A.length===1?"1 Weg":A.length+" Wege"} unterwegs · zuletzt: ${esc(A[0].name)}`
+    : "Ein Thema oder einen größeren Weg ein Stück gehen, Erkenntnisse sammeln und am Ende würdigen.";
+  return `<button class="path" data-act="woh-view" data-v="aus"><span class="k">Neues erkunden</span><span class="t">Ausprobieren</span><span class="d">${d}</span></button>`;
+}
+function ausCard(a){
+  const n=a.notes||[], last=n[n.length-1];
+  const all=n.length>1 ? `<details><summary class="small" style="cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:600;color:var(--accent)">Alle Erkenntnisse (${n.length})</summary>
+      <div style="display:flex;flex-direction:column;gap:0">${n.slice().reverse().map(x=>`<div style="padding:8px 0;border-top:1px solid var(--line);line-height:1.4">${esc(x.text)}<div class="small muted">${shortDate(x.date)}</div></div>`).join("")}</div></details>` : "";
+  return `<div class="card" style="gap:6px">
+    <h2 style="font-size:21px">${esc(a.name)}</h2>
+    ${a.why?`<div class="small muted" style="font-style:italic;line-height:1.4">Was mich reizt: ${esc(a.why)}</div>`:""}
+    ${last ? `<div class="soft" style="margin-top:4px"><div class="kicker">Zuletzt entdeckt · ${shortDate(last.date)}</div><div style="color:var(--ink);font-size:16px;line-height:1.4">${esc(last.text)}</div></div>`
+           : `<div class="soft" style="margin-top:4px">Noch nichts eingetragen.</div>`}
+    ${all}
+    <div class="row" style="margin-top:4px">
+      <button class="btn sm" data-act="aus-note" data-v="${a.id}">Erkenntnis eintragen</button>
+      <button class="btn sm quiet" data-act="aus-end" data-v="${a.id}">Abschließen</button>
+    </div>
+    <div class="row" style="gap:14px;flex-wrap:wrap">
+      <button class="linkbtn" style="min-height:32px;padding:0" data-act="aus-edit" data-v="${a.id}">Ändern</button>
+      <button class="linkbtn" style="min-height:32px;padding:0;text-decoration:none;color:var(--muted);font-size:14px" data-act="aus-del" data-v="${a.id}">${ui.ausDel===a.id?"Wirklich entfernen?":"Entfernen"}</button>
+    </div>
+  </div>`;
+}
+function screenAus(){
+  const A=ausActive();
+  return `${wohBar(1)}<h1>Ausprobieren</h1>
+    <div class="muted" style="line-height:1.45;margin-top:-8px">Ein Thema oder einen Weg ein Stück gehen. Du entscheidest später, wie es ausgeht.</div>
+    ${A.length ? A.map(ausCard).join("") : `<div class="soft">Noch nichts unterwegs. Lege etwas an, das dich gerade beschäftigt, ein Thema oder einen größeren Weg, den du ausprobierst.</div>`}
+    <button class="btn line" data-act="aus-new">+ Etwas Neues ausprobieren</button>`;
+}
+function screenAusEdit(){
+  const a=ui.ausEdit && ausS().find(x=>x.id===ui.ausEdit);
+  return `${wohBar(1)}<h1>${a?"Ändern":"Etwas Neues ausprobieren"}</h1>
+    <div class="card"><div class="kicker">Was ist es?</div>
+      <input class="t" id="ausName" maxlength="80" autocomplete="off" placeholder="z. B. Pilze bestimmen lernen" value="${esc(a?a.name:"")}"></div>
+    <div class="card"><div class="kicker">Was reizt mich daran? <span class="muted">(freiwillig)</span></div>
+      <textarea class="t" id="ausWhy" rows="2" placeholder="z. B. Ich bin neugierig, wie das funktioniert">${esc(a?a.why||"":"")}</textarea></div>
+    <div id="ausErr" class="small" style="color:var(--danger);min-height:18px"></div>
+    <button class="btn" data-act="aus-save">Speichern</button>
+    <button class="linkbtn" data-act="aus-list">Abbrechen</button>`;
+}
+function screenAusNote(){
+  const a=ui.ausId && ausS().find(x=>x.id===ui.ausId);
+  if(!a){ ui.wohView="aus"; return screenAus(); }
+  return `${wohBar(1)}<h1>Was hast du entdeckt?</h1>
+    <div class="card" style="gap:4px"><div class="kicker">${esc(a.name)}</div></div>
+    <div class="card"><textarea class="t" id="ausText" rows="4" placeholder="Was hast du über die Sache erfahren oder erlebt?"></textarea>
+      <div id="ausErr" class="small" style="color:var(--danger);min-height:18px"></div></div>
+    <button class="btn" data-act="aus-note-save">Festhalten</button>
+    <button class="linkbtn" data-act="aus-list">Abbrechen</button>`;
+}
+function screenAusEnd(){
+  const a=ui.ausId && ausS().find(x=>x.id===ui.ausId);
+  if(!a){ ui.wohView="aus"; return screenAus(); }
+  const D=ui.ausDraft||{}, n=(a.notes||[]).length;
+  return `${wohBar(1)}<h1>Diesen Weg abschließen</h1>
+    <div class="card" style="gap:4px"><div class="kicker">${esc(a.name)}</div><div class="small muted">${n?ausN(n)+" gesammelt":"Noch keine Erkenntnisse eingetragen"}</div></div>
+    <div class="card"><h2 style="font-size:21px">Wie geht dieser Weg aus?</h2>
+      ${Object.keys(AUS_HOW).map(k=>`<button class="btn ${ui.ausHow===k?"":"line"}" data-act="aus-how" data-v="${k}" aria-pressed="${ui.ausHow===k}">${AUS_HOW[k]}</button>`).join("")}</div>
+    <div class="card"><div class="kicker">Was hat dir dieser Weg gegeben? <span class="muted">(freiwillig)</span></div>
+      <textarea class="t" id="ausGave" rows="3">${esc(D.gave||"")}</textarea></div>
+    <div class="card"><div class="kicker">Was nimmst du mit? <span class="muted">(freiwillig)</span></div>
+      <textarea class="t" id="ausTake" rows="3">${esc(D.take||"")}</textarea></div>
+    <div id="ausErr" class="small" style="color:var(--danger);min-height:18px"></div>
+    <button class="btn" data-act="aus-end-save">Würdigen und ins Journal</button>
+    <button class="linkbtn" data-act="aus-list">Abbrechen</button>`;
+}
+function ausStatCard(){
+  const A=ausS();
+  if(!A.length) return `<div class="card"><div class="kicker">Wege</div><div class="muted small" style="line-height:1.45">Wenn du etwas ausprobierst und abschließt, siehst du hier deine Wege.</div></div>`;
+  const E=A.filter(a=>a.ended).sort((p,q)=>q.ended.date.localeCompare(p.ended.date)), U=A.filter(a=>!a.ended);
+  const row=(t,s)=>`<div style="display:flex;flex-direction:column;gap:2px;padding:10px 0;border-top:1px solid var(--line)"><div><b>${t}</b></div><div class="small muted">${s}</div></div>`;
+  return `<div class="card" style="gap:0"><div class="kicker" style="margin-bottom:6px">Wege</div>
+    ${E.map(a=>row(esc(a.name)+(a.ended.how==="gut"?" ✓":""), `${a.ended.how==="gut"?"Ein guter Weg":"Sackgasse"} · ${ausDay(a.created)} bis ${ausDay(a.ended.date)} · ${ausN((a.notes||[]).length)}`)).join("")}
+    ${U.map(a=>row(esc(a.name), `Unterwegs seit ${ausDay(a.created)} · ${ausN((a.notes||[]).length)}`)).join("")}
+  </div>`;
+}
+function ausAction(a,b){
+  const v=b.dataset.v, x=v && ausS().find(y=>y.id===v), top=()=>{ render(); window.scrollTo(0,0); };
+  const err=m=>{ const e=document.getElementById("ausErr"); if(e) e.textContent=m; };
+  const val=id=>{ const f=document.getElementById(id); return f ? f.value.trim() : ""; };
+  if(a!=="aus-del") ui.ausDel=null;
+  if(a==="aus-list"){ ui.wohView="aus"; ui.ausId=null; ui.ausEdit=null; ui.ausHow=null; ui.ausDraft=null; top(); }
+  else if(a==="aus-new"){ ui.ausEdit=null; ui.wohView="ausedit"; top(); }
+  else if(a==="aus-edit" && x){ ui.ausEdit=x.id; ui.wohView="ausedit"; top(); }
+  else if(a==="aus-save"){
+    const name=val("ausName"), why=val("ausWhy");
+    if(!name){ err("Gib dem Thema einen Namen."); return; }
+    const e=ui.ausEdit && ausS().find(y=>y.id===ui.ausEdit);
+    if(e){ e.name=name; e.why=why; }
+    else ausS().push({ id:uid(), name, why, created:new Date().toISOString(), notes:[], ended:null });
+    ui.ausEdit=null; save(); toast(e?"Geändert.":"Angelegt."); ui.wohView="aus"; top();
+  }
+  else if(a==="aus-note" && x){ ui.ausId=x.id; ui.wohView="ausnote"; top(); }
+  else if(a==="aus-note-save"){
+    const t=val("ausText"), A=ui.ausId && ausS().find(y=>y.id===ui.ausId);
+    if(!t){ err("Schreib die Erkenntnis in ein paar Worten auf."); return; }
+    if(A){ A.notes=(A.notes||[]).concat([{ text:t, date:new Date().toISOString() }]); save(); toast("Festgehalten."); }
+    ui.ausId=null; ui.wohView="aus"; top();
+  }
+  else if(a==="aus-end" && x){ ui.ausId=x.id; ui.ausHow=null; ui.ausDraft=null; ui.wohView="ausend"; top(); }
+  else if(a==="aus-how"){ ui.ausDraft={ gave:val("ausGave"), take:val("ausTake") }; ui.ausHow=v; render(); }
+  else if(a==="aus-end-save"){
+    const A=ui.ausId && ausS().find(y=>y.id===ui.ausId);
+    if(!A) return;
+    if(!ui.ausHow){ err("Wähle, wie dieser Weg ausgeht."); return; }
+    const gave=val("ausGave"), take=val("ausTake"), L=["Ausgang: "+AUS_HOW[ui.ausHow]];
+    const n=A.notes||[];
+    if(A.why) L.push("Was mich gereizt hat: "+A.why);
+    if(n.length) L.push("Entdeckt:\n"+n.map(q=>"– "+q.text).join("\n"));
+    if(gave) L.push("Das hat mir der Weg gegeben: "+gave);
+    if(take) L.push("Das nehme ich mit: "+take);
+    A.ended={ date:new Date().toISOString(), how:ui.ausHow, gave, take };
+    addEntry({ area:"wohin", title:"Weg gewürdigt: "+A.name, text:L.join("\n"), meta:{ aus:A.id, how:ui.ausHow } });
+    ui.ausId=null; ui.ausHow=null; ui.ausDraft=null; save(); toast("Gewürdigt. Steht im Journal."); ui.wohView="aus"; top();
+  }
+  else if(a==="aus-del" && x){ if(ui.ausDel===v){ S.aus=ausS().filter(y=>y.id!==v); ui.ausDel=null; save(); } else ui.ausDel=v; render(); }
 }
 
 /* ---------- Was läuft (früher Freude: Hobbys & Aktivitäten, Etappe 12.5) ---------- */
@@ -2227,9 +2364,8 @@ function render(){
   else if(h==="#/mehr") html=screenMehr();
   else if(h==="#/bereich/loslassen") html=screenLos();
   else if(h==="#/bereich/erkennen") html=screenErk();
-  else if(h==="#/bereich/interesse") html=screenInt();
   else if(h==="#/bereich/freude") html=screenFr();
-  else if(h==="#/wohin") html=screenWohin();
+  else if(h==="#/bereich/wohin" || h==="#/bereich/interesse" || h==="#/wohin") html=screenWohin();
   else if(h.startsWith("#/bereich/")) html=screenBereich(h.slice(10));
   else html=screenStart();
   app.innerHTML = html;
@@ -2238,7 +2374,7 @@ function render(){
   if(h==="#/bereich/loslassen") losAfterRender();
 }
 let lastRoute = "#/";
-window.addEventListener("hashchange", ()=>{ ui.confirmDel=null; ui.confirmWipe=false; ui.losBackfill=false; ui.losConfirmDiscard=false; ui.erkConfirmCancel=false; ui.ordConfirmCancel=false; ui.losView=ui.losGoFeel?"feel":null; ui.losGoFeel=false; ui.habDel=null; ui.intView="map"; ui.intPick=null; ui.memId=null; ui.memNone=false; ui.erkThemes=false; ui.frView="main"; ui.wohView="main"; ui.goalReach=null; ui.goalDel=null; ui.hobGoal=null; ui.hobIdea=null; ui.ideaFrom=null; ui.ideaDel=null; render(); window.scrollTo(0,0); });
+window.addEventListener("hashchange", ()=>{ ui.confirmDel=null; ui.confirmWipe=false; ui.losBackfill=false; ui.losConfirmDiscard=false; ui.erkConfirmCancel=false; ui.ordConfirmCancel=false; ui.losView=ui.losGoFeel?"feel":null; ui.losGoFeel=false; ui.habDel=null; ui.intView="map"; ui.intPick=null; ui.memId=null; ui.memNone=false; ui.erkThemes=false; ui.frView="main"; ui.wohView="main"; ui.ausDel=null; ui.ausId=null; ui.ausEdit=null; ui.ausHow=null; ui.ausDraft=null; ui.goalReach=null; ui.goalDel=null; ui.hobGoal=null; ui.hobIdea=null; ui.ideaFrom=null; ui.ideaDel=null; render(); window.scrollTo(0,0); });
 
 function startBreath(){
   const b=document.getElementById("breath"), t=document.getElementById("breathTxt");
@@ -2320,6 +2456,12 @@ function importRest(d){
     d.goals.forEach(g=>{ if(isObj(g) && g.id && !have.has(g.id)){ const c=copy(g); if(!Array.isArray(c.done)) c.done=[]; G.push(c); k++; } });
     if(k) more.push(k===1?"1 Ziel":k+" Ziele");
   }
+  // Ausprobieren (Etappe 17): fehlende Wege dazu, Vorhandenes bleibt
+  if(Array.isArray(d.aus)){
+    const A=ausS(), have=new Set(A.map(x=>x.id)); let k=0;
+    d.aus.forEach(x=>{ if(isObj(x) && x.id && x.name && !have.has(x.id)){ const c=copy(x); if(!Array.isArray(c.notes)) c.notes=[]; A.push(c); k++; } });
+    if(k) more.push(k===1?"1 Weg":k+" Wege");
+  }
   // Themen für später: fehlende dazu
   if(Array.isArray(d.ideas)){
     const I=ideaS(), have=new Set(I.map(x=>x.id)); let k=0;
@@ -2387,6 +2529,7 @@ app.addEventListener("click", e=>{
   else if(a.startsWith("int-")) intAction(a,b);
   else if(a.startsWith("hob-")) hobAction(a,b);
   else if(a.startsWith("woh-")) wohAction(a,b);
+  else if(a.startsWith("aus-")) ausAction(a,b);
   else if(a.startsWith("goal-")) goalAction(a,b);
   else if(a.startsWith("idea-")) ideaAction(a,b);
   else if(a.startsWith("fr-")) frAction(a,b);
